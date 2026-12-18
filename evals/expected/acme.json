@@ -1,0 +1,50 @@
+{
+  "company": "Acme Industrial Supply",
+  "payment_terms_days": 30,
+  "escalation_contact": "escalate@acme.example",
+  "dunning_steps": [
+    {"day_offset": -3, "channel": "email", "template_id": "reminder"},
+    {"day_offset": 0, "channel": "email", "template_id": "due_notice"},
+    {"day_offset": 7, "channel": "email", "template_id": "past_due"},
+    {"day_offset": 14, "channel": "call", "template_id": null},
+    {"day_offset": 30, "channel": "escalation", "template_id": null}
+  ],
+  "templates": {
+    "due_notice": ["customer_name", "invoice_number", "payment_link"],
+    "past_due": ["amount_due", "days_past_due", "invoice_number"],
+    "reminder": ["amount_due", "customer_name", "due_date"]
+  },
+  "ar_field_mapping": {
+    "invoice_number": "Inv #",
+    "customer_name": "Cust Name",
+    "customer_email": "Email",
+    "invoice_date": "Inv Date",
+    "due_date": "Due",
+    "amount_due": "Bal Due"
+  },
+  "bad_rows": [
+    {"row": 5, "problem": "blank_invoice"},
+    {"row": 10, "problem": "negative_amount"},
+    {"row": 15, "problem": "unparseable_date"},
+    {"row": 20, "problem": "duplicate_invoice"},
+    {"row": 22, "problem": "bad_email"},
+    {"row": 24, "problem": "ambiguous_date"}
+  ],
+  "review_items": [
+    {
+      "field": "playbook.unparsed",
+      "source": "playbook.md:19",
+      "proposed_value": "Also email a courtesy note ten days prior to the due date using courtesy."
+    },
+    {
+      "field": "playbook.ambiguous",
+      "source": "playbook.md:21",
+      "proposed_value": "Please use judgment on whether to waive fees for long-standing customers who ask nicely."
+    },
+    {
+      "field": "template.past_due.placeholder",
+      "source": "templates/past_due.txt",
+      "proposed_value": "Loyalty Tier"
+    }
+  ]
+}

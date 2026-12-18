@@ -1,0 +1,5 @@
+Subject: Invoice [Invoice Number] is due
+
+Hello [Customer Name],
+
+Your invoice [Invoice Number] is due. Pay here: [Payment Link].
