@@ -4,7 +4,8 @@ version = "0.1.0"
 description = "Turn collections collateral into a validated account configuration."
 readme = "README.md"
 requires-python = ">=3.11"
-license = { text = "MIT" }
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{ name = "Andrew Aliaj" }]
 keywords = ["onboarding", "accounts-receivable", "data-mapping", "evals"]
 dependencies = ["pydantic>=2"]
@@ -23,7 +24,7 @@ dev = [
 collateral-to-config = "collateral_to_config.cli:main"
 
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
@@ -31,3 +32,4 @@ include = ["collateral_to_config*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
