@@ -1,0 +1,26 @@
+Inv #,Cust Name,Email,Inv Date,Due,Bal Due
+INV-1001,Northwind Goods,ap@northwind.example,11/15/2026,2026-12-15,"$1,234.50"
+INV-1002,Contoso Labs,billing@contoso.example,2026-11-02,Dec 2 2026,$890.00
+INV-1003,Fabrikam LLC,pay@fabrikam.example,Nov 18 2026,12/18/2026,"$2,450.00"
+INV-1004,Adventure Works,ar@adventure.example,2026-11-20,2026-12-20,1500.00
+,Tailspin Toys,ap@tailspin.example,2026-11-21,2026-12-21,$300.00
+INV-1006,Wide World Importers,ap@wideworld.example,11/22/2026,2026-12-22,"$4,010.25"
+INV-1007,Lucerne Publishing,billing@lucerne.example,Nov 23 2026,Dec 23 2026,$75.10
+INV-1008,Graphic Design Institute,ap@graphic.example,2026-11-24,2026-12-24,$640.00
+INV-1009,Proseware,invoices@proseware.example,11/25/2026,2026-12-25,"$9,999.99"
+INV-1010,Alpine Ski House,ap@alpine.example,2026-11-26,2026-12-26,$(500.00)
+INV-1011,Coho Winery,billing@coho.example,Nov 27 2026,2026-12-27,$220.00
+INV-1012,City Power,ap@citypower.example,2026-11-28,Dec 28 2026,"$1,100.00"
+INV-1013,Humongous Insurance,ar@humongous.example,11/29/2026,2026-12-29,$88.40
+INV-1014,Trey Research,ap@trey.example,2026-11-30,2026-12-30,"$3,333.00"
+INV-1015,Litware Inc,billing@litware.example,not-a-date,2026-12-31,$410.00
+INV-1016,A Datum,ap@adatum.example,2026-12-01,2026-12-31,$512.00
+INV-1017,Blue Yonder,ar@blueyonder.example,Dec 2 2026,2027-01-01,$60.00
+INV-1018,Consolidated Messenger,ap@consolidated.example,12/16/2026,2027-01-15,"$1,875.20"
+INV-1019,Fourth Coffee,billing@fourthcoffee.example,2026-12-04,Jan 3 2027,$245.00
+INV-1001,Second Shift Goods,ap@secondshift.example,2026-12-05,2026-12-20,$100.00
+INV-1021,Wingtip Toys,ap@wingtip.example,2026-12-06,2027-01-05,$980.50
+INV-1022,Southridge Video,not-an-email,2026-12-07,2027-01-06,$50.00
+INV-1023,Woodgrove Bank,ap@woodgrove.example,12/20/2026,2027-01-19,"$2,200.00"
+INV-1024,Maple Travel,ap@mapletravel.example,04/05/2026,2026-05-05,$430.00
+INV-1025,School of Fine Art,billing@school.example,Dec 21 2026,2027-01-20,"$1,050.00"

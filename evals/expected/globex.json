@@ -1,0 +1,44 @@
+{
+  "company": "Globex Robotics",
+  "payment_terms_days": 45,
+  "escalation_contact": "ar-lead@globex.example",
+  "dunning_steps": [
+    {"day_offset": -5, "channel": "email", "template_id": "reminder"},
+    {"day_offset": 7, "channel": "email", "template_id": "past_due"},
+    {"day_offset": 14, "channel": "call", "template_id": null},
+    {"day_offset": 30, "channel": "escalation", "template_id": null}
+  ],
+  "templates": {
+    "escalate": ["customer_name", "sender_name"],
+    "notice": ["due_date", "invoice_number"],
+    "reminder": ["amount_due", "customer_name"]
+  },
+  "ar_field_mapping": {
+    "invoice_number": "Invoice No",
+    "customer_name": "Customer",
+    "customer_email": "Cust Email",
+    "invoice_date": "Bill Date",
+    "due_date": "Due Date",
+    "amount_due": "Open Amount"
+  },
+  "bad_rows": [
+    {"row": 3, "problem": "blank_invoice"},
+    {"row": 8, "problem": "negative_amount"},
+    {"row": 12, "problem": "unparseable_date"},
+    {"row": 16, "problem": "duplicate_invoice"},
+    {"row": 19, "problem": "bad_email"},
+    {"row": 23, "problem": "ambiguous_date"}
+  ],
+  "review_items": [
+    {
+      "field": "playbook.ambiguous",
+      "source": "playbook.md:18",
+      "proposed_value": "Sometimes offer a payment plan if the customer seems frustrated; use your discretion."
+    },
+    {
+      "field": "template.escalate.placeholder",
+      "source": "templates/escalate.txt",
+      "proposed_value": "Billing Code"
+    }
+  ]
+}
