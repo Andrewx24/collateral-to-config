@@ -1,26 +1,10 @@
-Invoice No,Customer,Cust Email,Bill Date,Due Date,Open Amount
-G-2001,Northline Parts,ap@northline.example,2026-10-01,11/15/2026,"$2,500.00"
-G-2002,Brightlane Studio,billing@brightlane.example,Oct 2 2026,2026-11-16,$800.00
-,Copper Kettle,ap@copperkettle.example,2026-10-03,2026-11-17,$100.00
-G-2004,Pine Street Books,ap@pinestreet.example,10/16/2026,Dec 1 2026,"$3,333.33"
-G-2005,Red Lantern Supply,ar@redlantern.example,2026-10-05,2026-11-19,450.00
-G-2006,Little Oak Foods,billing@littleoak.example,Oct 18 2026,12/17/2026,"$1,010.00"
-G-2007,Metro Spool,ap@metrospool.example,2026-10-07,2026-11-21,$75.50
-G-2008,Kindling Labs,ap@kindling.example,2026-10-08,2026-11-22,-45.00
-G-2009,Paper Sail,ar@papersail.example,Nov 9 2026,2026-12-24,$600.00
-G-2010,Westbridge Tools,billing@westbridge.example,2026-10-10,11/24/2026,"$8,200.00"
-G-2011,Golden Thread,ap@goldenthread.example,10/20/2026,Dec 4 2026,$990.00
-G-2012,Quiet Harbor,ap@quietharbor.example,2026-10-12,eventually,$300.00
-G-2013,Elm Rye,billing@elmrye.example,Oct 13 2026,2026-11-27,"$1,234.50"
-G-2014,Cedar Mailing,ap@cedarmailing.example,2026-10-14,2026-11-28,$50.25
-G-2015,Roundtable Goods,ar@roundtable.example,10/21/2026,Dec 5 2026,"$4,400.00"
-G-2001,Northline Returns,ap@northline-returns.example,2026-10-16,2026-11-30,$10.00
-G-2017,Blue Finch,billing@bluefinch.example,Oct 17 2026,2026-12-01,$275.00
-G-2018,Lantern Field,ap@lanternfield.example,2026-10-18,12/18/2026,"$6,000.00"
-G-2019,Moss Supply,nope,2026-10-19,2026-12-03,$80.00
-G-2020,Silver Birch,ap@silverbirch.example,Oct 20 2026,2026-12-04,"$1,500.00"
-G-2021,Highrail,ar@highrail.example,10/22/2026,Jan 5 2027,"$2,225.00"
-G-2022,Open Window,billing@openwindow.example,2026-10-22,2026-12-06,640.00
-G-2023,Glassboat,ap@glassboat.example,06/07/2026,2026-07-07,$15.00
-G-2024,Juneberry,ap@juneberry.example,Oct 24 2026,2026-12-08,$430.10
-G-2025,Violet Yard,billing@violetyard.example,2026-10-25,12/19/2026,"$2,002.00"
+Invoice Ref,Account,AP Contact,Issued On,Maturity Date,Open Balance,Region
+GLX-201,Kestrel Marine,ap@kestrel-marine.example,2025-01-10,2025-02-24,"1,850.00",West
+GLX-202,Linden Warehousing,finance@linden-wh.example,15-Jan-2025,01-Mar-2025,"USD 920.50",Midwest
+GLX-203,Mesa Cold Storage,billing@mesacold.example,2025-01-18,2025-03-04,"(1,200.00)",West
+,Northstar Haulage,ap@northstar-haul.example,2025-01-20,2025-03-06,"$2,750.00",North
+GLX-205,Orchard Distributors,ap@orchard-dist.example,2025-01-22,next Tuesday,"$1,100.00",East
+GLX-201,Kestrel Marine,ap@kestrel-marine.example,2025-01-10,2025-02-24,"1,850.00",West
+GLX-206,Prairie Grain Corp,ap@prairie-grain.example,2025-02-20,04/05/2025,"$3,400.75",Midwest
+GLX-207,Quartz Freight Lines,ap@quartz-freight.example,"Feb 01, 2025","Mar 18, 2025","$5,125.00",South
+GLX-208,Redwood Packaging,payables@redwood-pack.example,2025-02-05,2025-03-22,"2,640.00",West

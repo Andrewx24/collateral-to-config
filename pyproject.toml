@@ -1,35 +1,42 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "collateral-to-config"
 version = "0.1.0"
-description = "Turn collections collateral into a validated account configuration."
+description = "Turn messy order-to-cash onboarding collateral into validated, ready-to-load account configs."
 readme = "README.md"
-requires-python = ">=3.11"
-license = "MIT"
-license-files = ["LICENSE"]
-authors = [{ name = "Andrew Aliaj" }]
-keywords = ["onboarding", "accounts-receivable", "data-mapping", "evals"]
-dependencies = ["pydantic>=2"]
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = [
+    "pydantic>=2.0,<3.0",
+]
 
 [project.optional-dependencies]
-llm = []
-api = ["fastapi>=0.110", "python-multipart>=0.0.9", "httpx>=0.27"]
+llm = [
+    "anthropic>=0.34.0",
+    "openai>=1.40.0",
+]
+api = [
+    "fastapi>=0.110.0",
+    "uvicorn>=0.29.0",
+    "python-multipart>=0.0.9",
+]
 dev = [
-  "pytest>=8",
-  "fastapi>=0.110",
-  "python-multipart>=0.0.9",
-  "httpx>=0.27",
+    "pytest>=8.0.0",
+    "httpx>=0.27.0",
 ]
 
 [project.scripts]
 collateral-to-config = "collateral_to_config.cli:main"
 
-[build-system]
-requires = ["setuptools>=77"]
-build-backend = "setuptools.build_meta"
+[project.urls]
+Homepage = "https://github.com/Andrewx24/collateral-to-config"
+Repository = "https://github.com/Andrewx24/collateral-to-config"
 
 [tool.setuptools.packages.find]
 include = ["collateral_to_config*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]

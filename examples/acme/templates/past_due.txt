@@ -1,4 +1,0 @@
-Subject: Past due {InvoiceNo}
-
-{InvoiceNo} for {AmountDue} is {DaysPastDue} days past due.
-Your [Loyalty Tier] does not change the amount owed.

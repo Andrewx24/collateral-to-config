@@ -1,0 +1,11 @@
+Subject: Upcoming payment for {invoice_id} (Due {due})
+
+Hi {client_name},
+
+Invoice {invoice_id} with an open balance of {balance} is scheduled to come due on {due}.
+
+Submit payment here: {pay_url}
+
+Thank you,
+{rep_name}
+Globex Freight & Supply

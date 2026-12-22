@@ -1,17 +1,34 @@
+# Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
+*$py.class
+
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Test & tooling caches
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
-.venv/
-venv/
-dist/
-build/
-*.egg-info/
+.coverage
+htmlcov/
+
+# Local output directories
 out/
-config.json
-data_report.json
-clean_ar.csv
-review.json
-corrections.json
+
+# Environment variables / secrets
+.env
+.env.*
+
+# OS / IDE files
 .DS_Store
+.vscode/
+.idea/

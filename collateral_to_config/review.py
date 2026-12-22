@@ -1,176 +1,206 @@
-"""Human review for low-confidence fields.
-
-`review.json` lists each item with the proposed value, confidence, reason, and
-source line. Decisions are accept, edit, or skip. Accept and edit drop the
-item and, when the field is part of the config, apply the value. The config is
-validated again before it is rewritten. Decisions land in corrections.json so
-they can become eval cases.
-"""
+"""Interactive human review queue for low-confidence and ambiguous config fields."""
 
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any, Callable
 
 from pydantic import ValidationError
 
-from collateral_to_config.pipeline import PipelineError
-from collateral_to_config.schema import AccountConfig, ReviewItem
+from collateral_to_config.schema import (
+    ALLOWED_TEMPLATE_VARIABLES,
+    CANONICAL_AR_FIELDS,
+    AccountConfig,
+    DunningStep,
+    ReviewItem,
+)
 
 
-def load_config(out_dir: str | Path) -> tuple[Path, AccountConfig]:
-    directory = Path(out_dir)
-    path = directory / "config.json"
-    if not path.is_file():
-        raise PipelineError(f"no config.json in {directory}", field="config")
-    try:
-        config = AccountConfig.model_validate_json(path.read_text(encoding="utf-8"))
-    except ValidationError as exc:
-        err = exc.errors()[0]
-        field_name = ".".join(str(part) for part in err["loc"]) or "config"
-        raise PipelineError(f"{field_name}: {err['msg']}", field=field_name) from exc
-    return path, config
-
-
-def _apply_value(config: AccountConfig, field_name: str, value: str) -> None:
-    if field_name in {"playbook.ambiguous", "playbook.unparsed"} or field_name.startswith("template."):
-        return
-    if field_name == "payment_terms_days":
-        try:
-            config.payment_terms_days = int(value)
-        except ValueError as exc:
-            raise PipelineError("payment_terms_days must be an integer", field=field_name) from exc
-        return
-    if field_name == "escalation_contact":
-        config.escalation_contact = value.strip()
-        return
-    if field_name == "company":
-        config.company = value.strip()
-        return
-    if field_name.startswith("ar_field_mapping."):
-        canonical = field_name.split(".", 1)[1]
-        config.ar_field_mapping[canonical] = value.strip()
-        return
-    if field_name.startswith("playbook.") or ".placeholder" in field_name:
-        return
-    raise PipelineError(f"cannot apply a value to {field_name}", field=field_name)
-
-
-def apply_decisions(
+def _apply_value_to_config(
     config: AccountConfig,
-    decisions: list[dict[str, str]],
-) -> tuple[AccountConfig, list[dict[str, str]]]:
-    """Apply accept / edit / skip decisions and re-validate.
+    item: ReviewItem,
+    new_value: Any,
+) -> AccountConfig:
+    """Apply an accepted or edited review value to *config* and re-validate via Pydantic."""
+    data = config.model_dump()
+    field_path = item.field
 
-    A decision matches a review item on `field` and, when given, `source`.
-    `skip` leaves the item in the queue.
-    """
+    if field_path == "payment_terms_days":
+        data["payment_terms_days"] = int(str(new_value).strip())
+    elif field_path == "escalation_contact":
+        data["escalation_contact"] = str(new_value).strip()
+    elif field_path == "company":
+        data["company"] = str(new_value).strip()
+    elif field_path.startswith("ar_field_mapping."):
+        canonical = field_path.split(".", 1)[1]
+        if canonical not in CANONICAL_AR_FIELDS:
+            raise ValueError(f"Unknown canonical AR field: {canonical!r}")
+        data["ar_field_mapping"][canonical] = str(new_value).strip()
+    elif field_path.startswith("templates.") and field_path.endswith(".subject"):
+        parts = field_path.split(".")
+        tpl_id = parts[1]
+        for tpl in data["templates"]:
+            if tpl["id"] == tpl_id:
+                tpl["subject"] = str(new_value).strip()
+                break
+    elif field_path.startswith("templates.") and field_path.endswith(".placeholder"):
+        parts = field_path.split(".")
+        tpl_id = parts[1]
+        canonical_var = str(new_value).strip()
+        if canonical_var not in ALLOWED_TEMPLATE_VARIABLES:
+            raise ValueError(
+                f"Template variable {canonical_var!r} is not in allowed variables: "
+                f"{list(ALLOWED_TEMPLATE_VARIABLES)}"
+            )
+        raw_token = str(item.proposed_value or "")
+        if " -> " in raw_token:
+            raw_token = raw_token.split(" -> ", 1)[0].strip()
+        for tpl in data["templates"]:
+            if tpl["id"] == tpl_id and raw_token:
+                replacement = f"{{{{{canonical_var}}}}}"
+                tpl["subject"] = tpl["subject"].replace(raw_token, replacement)
+                tpl["body"] = tpl["body"].replace(raw_token, replacement)
+                if canonical_var not in tpl["variables"]:
+                    tpl["variables"].append(canonical_var)
+                break
+    elif field_path in ("playbook.dunning_steps", "playbook.policy"):
+        if isinstance(new_value, dict):
+            step = DunningStep.model_validate(new_value)
+            data["dunning_steps"].append(step.model_dump())
+        elif isinstance(new_value, str):
+            stripped = new_value.strip()
+            if stripped.startswith("{"):
+                parsed = json.loads(stripped)
+                step = DunningStep.model_validate(parsed)
+                data["dunning_steps"].append(step.model_dump())
+            # Otherwise treat as a recorded human resolution note (no schema field mutation needed).
 
-    remaining = list(config.review_items)
-    corrections: list[dict[str, str]] = []
-    for decision in decisions:
-        action = decision.get("action", "").strip().lower()
-        if action not in {"accept", "edit", "skip"}:
-            raise PipelineError(f"unknown review action: {action or '(empty)'}")
-        match = _take_match(remaining, decision)
-        if match is None:
-            raise PipelineError(f"no review item for {decision.get('field')}", field=decision.get("field"))
-        value = decision.get("value")
-        if action == "edit":
-            if value is None:
-                raise PipelineError(f"edit requires a value for {match.field}", field=match.field)
-            _apply_value(config, match.field, value)
-        elif action == "accept":
-            if match.field.startswith("ar_field_mapping.") or match.field in {
-                "payment_terms_days",
-                "escalation_contact",
-                "company",
-            }:
-                if not match.proposed_value:
-                    raise PipelineError(f"{match.field} has no proposed value to accept", field=match.field)
-                _apply_value(config, match.field, match.proposed_value)
-        corrections.append(
-            {
-                "field": match.field,
-                "source": match.source or "",
-                "action": action,
-                "proposed_value": match.proposed_value or "",
-                "value": value if action == "edit" and value is not None else (match.proposed_value or ""),
-                "reason": match.reason,
-            }
-        )
-        if action == "skip":
-            remaining.append(match)
-    try:
-        validated = AccountConfig.model_validate(config.model_dump())
-    except ValidationError as exc:
-        err = exc.errors()[0]
-        field_name = ".".join(str(part) for part in err["loc"]) or "config"
-        raise PipelineError(f"{field_name}: {err['msg']}", field=field_name) from exc
-    validated.review_items = remaining
-    return validated, corrections
-
-
-def _take_match(items: list[ReviewItem], decision: dict[str, str]) -> ReviewItem | None:
-    field_name = decision.get("field")
-    source = decision.get("source")
-    for index, item in enumerate(items):
-        if item.field != field_name:
-            continue
-        if source and item.source != source:
-            continue
-        return items.pop(index)
-    return None
+    return AccountConfig.model_validate(data)
 
 
-def write_review(out_dir: str | Path, config: AccountConfig, corrections: list[dict[str, str]]) -> None:
+def run_review(
+    out_dir: Path | str,
+    input_fn: Callable[[str], str] = input,
+    output_fn: Callable[[str], None] = print,
+) -> tuple[AccountConfig, list[dict[str, Any]]]:
+    """Walk each review item in *out_dir*, re-validate config.json, and save corrections.json."""
     directory = Path(out_dir)
     config_path = directory / "config.json"
-    config_path.write_text(config.model_dump_json(indent=2) + "\n", encoding="utf-8")
     review_path = directory / "review.json"
-    payload = [item.model_dump(mode="json") for item in config.review_items]
-    review_path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     corrections_path = directory / "corrections.json"
-    existing: list[dict[str, str]] = []
-    if corrections_path.is_file():
-        existing = json.loads(corrections_path.read_text(encoding="utf-8"))
-    existing.extend(corrections)
-    corrections_path.write_text(json.dumps(existing, indent=2) + "\n", encoding="utf-8")
 
+    if not config_path.is_file():
+        raise FileNotFoundError(f"Missing config.json in {directory}")
 
-def review_interactive(out_dir: str | Path, input_fn=input, output_fn=print) -> AccountConfig:
-    """Walk each review item. Answers are a, e, or s."""
+    config = AccountConfig.model_validate_json(config_path.read_text(encoding="utf-8"))
 
-    _, config = load_config(out_dir)
-    if not config.review_items:
-        output_fn("No review items. Config is unchanged.")
-        return config
-    decisions: list[dict[str, str]] = []
-    items = list(config.review_items)
-    for index, item in enumerate(items, start=1):
-        output_fn(
-            f"[{index}/{len(items)}] {item.field}\n"
-            f"  confidence: {item.confidence}\n"
-            f"  reason: {item.reason}\n"
-            f"  proposed: {item.proposed_value or ''}\n"
-            f"  source: {item.source or ''}"
-        )
+    review_items = list(config.review_items)
+    if not review_items and review_path.is_file():
+        raw_reviews = json.loads(review_path.read_text(encoding="utf-8"))
+        review_items = [ReviewItem.model_validate(entry) for entry in raw_reviews]
+
+    if not review_items:
+        output_fn("No review items pending. Config is ready to load.")
+        return config, []
+
+    decisions: list[dict[str, Any]] = []
+    remaining_items: list[ReviewItem] = []
+
+    total = len(review_items)
+    for idx, item in enumerate(review_items, start=1):
+        output_fn("")
+        output_fn(f"[{idx}/{total}] Field: {item.field}")
+        output_fn(f"  Proposed value : {item.proposed_value!r}")
+        output_fn(f"  Confidence     : {item.confidence:.2f}")
+        output_fn(f"  Reason         : {item.reason}")
+        output_fn(f"  Source         : {item.source}")
+
         while True:
-            answer = input_fn("[a]ccept / [e]dit / [s]kip: ").strip().lower()
-            if answer in {"a", "accept"}:
-                decisions.append({"field": item.field, "source": item.source or "", "action": "accept"})
-                break
-            if answer in {"s", "skip"}:
-                decisions.append({"field": item.field, "source": item.source or "", "action": "skip"})
-                break
-            if answer in {"e", "edit"}:
-                value = input_fn("value: ")
+            choice = input_fn("  Action ([a]ccept / [e]dit / [s]kip): ").strip().lower()
+            if choice in ("a", "accept"):
+                try:
+                    if item.proposed_value is not None:
+                        config = _apply_value_to_config(config, item, item.proposed_value)
+                except (ValidationError, ValueError, json.JSONDecodeError) as exc:
+                    output_fn(f"  Cannot accept proposed value: {exc}")
+                    continue
                 decisions.append(
-                    {"field": item.field, "source": item.source or "", "action": "edit", "value": value}
+                    {
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                        "field": item.field,
+                        "decision": "accept",
+                        "proposed_value": item.proposed_value,
+                        "final_value": item.proposed_value,
+                        "source": item.source,
+                    }
                 )
                 break
-            output_fn("Enter a, e, or s.")
-    updated, corrections = apply_decisions(config, decisions)
-    write_review(out_dir, updated, corrections)
-    output_fn(f"Wrote config.json with {len(updated.review_items)} review item(s) left.")
-    return updated
+
+            if choice in ("e", "edit"):
+                raw_edit = input_fn("  New value (plain text or JSON): ").strip()
+                if not raw_edit:
+                    output_fn("  Empty input; choose again.")
+                    continue
+                try:
+                    config = _apply_value_to_config(config, item, raw_edit)
+                except (ValidationError, ValueError, json.JSONDecodeError) as exc:
+                    output_fn(f"  Validation error: {exc}")
+                    continue
+                decisions.append(
+                    {
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                        "field": item.field,
+                        "decision": "edit",
+                        "proposed_value": item.proposed_value,
+                        "final_value": raw_edit,
+                        "source": item.source,
+                    }
+                )
+                break
+
+            if choice in ("s", "skip"):
+                remaining_items.append(item)
+                decisions.append(
+                    {
+                        "timestamp": datetime.now(timezone.utc).isoformat(),
+                        "field": item.field,
+                        "decision": "skip",
+                        "proposed_value": item.proposed_value,
+                        "final_value": None,
+                        "source": item.source,
+                    }
+                )
+                break
+
+            output_fn("  Please enter 'a' (accept), 'e' (edit), or 's' (skip).")
+
+    # Re-validate updated config with remaining unresolved review items.
+    updated_data = config.model_dump()
+    updated_data["review_items"] = [item.model_dump() for item in remaining_items]
+    config = AccountConfig.model_validate(updated_data)
+
+    config_path.write_text(config.model_dump_json(indent=2) + "\n", encoding="utf-8")
+    review_path.write_text(
+        json.dumps([item.model_dump() for item in config.review_items], indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    existing_corrections: list[dict[str, Any]] = []
+    if corrections_path.is_file():
+        loaded = json.loads(corrections_path.read_text(encoding="utf-8"))
+        if isinstance(loaded, list):
+            existing_corrections = loaded
+    all_corrections = existing_corrections + decisions
+    corrections_path.write_text(
+        json.dumps(all_corrections, indent=2) + "\n",
+        encoding="utf-8",
+    )
+
+    output_fn("")
+    output_fn(
+        f"Review complete: {len(decisions)} decision(s) recorded in {corrections_path}; "
+        f"{len(remaining_items)} item(s) still pending."
+    )
+    return config, decisions

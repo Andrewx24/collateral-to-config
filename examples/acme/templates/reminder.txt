@@ -1,6 +1,0 @@
-Subject: Reminder for {{ customer_name }}
-
-Hi {{ customer_name }},
-
-Invoice amount {{ amount_due }} is due on {{ due_date }}.
-Please pay before the due date.

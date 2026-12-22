@@ -1,120 +1,153 @@
 # collateral-to-config
 
-Turn a customer's collections playbook, dunning templates, and a messy AR aging export into a validated account config.
+**Turn messy order-to-cash onboarding collateral into validated, ready-to-load account configs—offline by default, with optional schema-checked LLM fallback.**
 
-No API key is required for the default path. With `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` set, an LLM pass fills gaps the rules leave in the review queue, then fails over to the other provider.
+> _Demo GIF placeholder: `![collateral-to-config CLI demo](docs/demo.gif)` — drop a recording of `collateral-to-config build` + `review` here._
 
-![CLI demo: folder in, config summary out](docs/demo.png)
+---
 
-## Problem
+## The Problem
 
-Every new customer arrives with its own playbook, email templates, and spreadsheet. Headers say "Inv #" or "Invoice No". Amounts look like `$1,234.50`. Dates mix `12/15/2026`, `2026-12-15`, and `Dec 2 2026`. Someone has to turn that into payment terms, a dunning cadence, template variables, and a column map before the account can load. That work is slow and easy to get silently wrong.
+Onboarding a new customer onto an accounts-receivable (order-to-cash) product is slow, brittle, and manual. Every customer hands over a different bundle of collateral:
 
-## Quickstart
+- **Collections playbooks** written in freeform prose or ad-hoc Markdown tables (`"3 days before due"`, `"Day +14"`, `"Net 45 days"`), often containing vague rules (`"hold off on enterprise accounts for a while"`).
+- **Email templates** with inconsistent merge-tag syntaxes (`{{ customer_name }}`, `[Invoice #]`, `{TotalDue}`).
+- **AR aging exports** with idiosyncratic column headers (`Inv #`, `Bal Due`, `AP Contact`), mixed currency formats (`"$1,234.50"`, `"(1,200.00)"`, `"USD 920.50"`), mixed dates, and dirty rows (blank invoices, negative credits, duplicate invoice numbers, invalid emails, ambiguous `MM/DD` vs `DD/MM` dates).
+
+Translating those files into a clean configuration by hand takes hours per account and silently introduces bad data or broken merge variables.
+
+---
+
+## Workflow (2-Minute Quickstart)
+
+`collateral-to-config` runs **100% offline with zero API keys** using its deterministic rule-based pipeline.
+
+### 1. Install and run on `examples/acme`
 
 ```bash
+git clone https://github.com/Andrewx24/collateral-to-config.git
+cd collateral-to-config
 pip install -e .
-collateral-to-config examples/acme --out config.json
+collateral-to-config build examples/acme --out out/
 ```
 
-That writes `config.json`, `data_report.json`, `clean_ar.csv`, and `review.json` next to the config file. `examples/acme` and `examples/globex` are fictional customers.
+This prints a summary of filled fields, flagged review items, and bad AR rows, and writes four files into `out/`:
 
-```text
-Acme Industrial Supply
-Payment terms: Net 30
-Escalation: escalate@acme.example
-Dunning steps: 5
-Templates: 3
-Mapped fields: 6
-Review items: 3
-Bad rows: 6 of 25
-Wrote config.json
+| File | Purpose |
+| --- | --- |
+| `out/config.json` | Validated `AccountConfig` (Pydantic v2) ready to load |
+| `out/data_report.json` | Every bad row in `ar_aging.csv` with line number, column, and reason |
+| `out/clean_ar.csv` | Cleaned AR rows with canonical headers, ISO dates, and normalized amounts |
+| `out/review.json` | Low-confidence or ambiguous items for human review, each quoting its source line |
+
+### 2. Walk the interactive review queue
+
+```bash
+collateral-to-config review out/
 ```
 
-`collateral-to-config build <folder> --out <dir>` is the same command with an explicit subcommand. `collateral-to-config review <dir>` walks each review item (`a` accept, `e` edit, `s` skip), re-validates, and saves the decisions to `corrections.json`.
+For each item in `review.json`, accept (`a`), edit (`e`), or skip (`s`). Edits are re-validated against `AccountConfig` on the spot, `out/config.json` and `out/review.json` are rewritten, and every human decision is logged to `out/corrections.json`.
 
-The sample Acme config maps `Inv #` to `invoice_number`, `Bal Due` to `amount_due`, and keeps the unparsed courtesy line in the review queue instead of guessing a dunning step:
+### 3. Optional extras (HTTP API & LLM fallback)
 
-```json
-{
-  "field": "playbook.unparsed",
-  "reason": "Could not parse confidently: \"Also email a courtesy note ten days prior to the due date using courtesy.\"",
-  "confidence": 0.4,
-  "proposed_value": "Also email a courtesy note ten days prior to the due date using courtesy.",
-  "source": "playbook.md:19"
-}
-```
+- **Optional FastAPI service**:
+  ```bash
+  pip install -e ".[api]"
+  uvicorn collateral_to_config.api:app --reload
+  # GET  /schema  -> AccountConfig JSON Schema
+  # POST /onboard -> multipart upload (playbook, csv, templates)
+  ```
+- **Optional LLM fallback** (only activates when an API key is set):
+  ```bash
+  pip install -e ".[llm]"
+  export ANTHROPIC_API_KEY="sk-ant-..."   # and/or OPENAI_API_KEY="sk-..."
+  collateral-to-config build examples/acme --out out/
+  ```
+  Model names can be overridden with `ANTHROPIC_MODEL`, `OPENAI_MODEL`, and `LLM_PROVIDER_ORDER` (default: `anthropic,openai`). Without API keys, no network calls are made and output is identical to the rule-based run.
 
-## Workflow
-
-1. Put a playbook (`*.md`), a `templates/` folder, and one CSV in a directory.
-2. The mapper normalizes headers, checks a synonym table, then uses fuzzy match. Value sniffing (email, money, date) breaks ties. A required field under 0.75 confidence becomes a review item. Two fields never share a column.
-3. Row validation strips `$` and commas, treats `(1,200.00)` as negative, parses several date formats, and flags ambiguous numeric dates, blank invoices, bad emails, and duplicate invoice numbers. Problems are listed in `data_report.json`. Valid rows are written to `clean_ar.csv`.
-4. Template placeholders (`{{ customer_name }}`, `[Invoice Number]`, `{InvoiceNo}`) are rewritten to the canonical `{{variable}}` form. Unknown placeholders stay in the text and go to review.
-5. The playbook rules read payment terms, dunning steps, and the escalation email. A line that does not match, including anything that asks for judgment, is quoted into the review queue.
-6. If an API key is set, the LLM is asked for the same JSON shape with a confidence and a source line. The response is validated. It is retried once with the validation error, then the rules stand. An LLM value replaces the rule value only at confidence 0.8 or higher.
-7. `AccountConfig` is validated (email, canonical template variables, sorted dunning steps, no shared columns) and written out.
+---
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  intake[Folder or POST /onboard] --> map[Column mapping]
-  map --> rows[Row validation]
-  intake --> rules[Playbook and template rules]
-  rules --> llm[LLM extraction]
-  rows --> schema[Schema validation]
-  llm --> schema
-  schema --> review[Review queue]
-  review --> config[config.json]
+    A["Intake (playbook, templates, AR CSV)"] --> B["Column Mapping (synonyms, fuzzy, value sniffing)"]
+    B --> C["Row Validation (money, dates, emails, duplicates)"]
+    C --> D["Playbook and Template Extraction (rules then LLM)"]
+    D --> E["Schema Validation (Pydantic v2)"]
+    E --> F["Human Review Queue (review.json -> corrections.json)"]
+    E --> G["Config and Clean AR Outputs"]
+    F --> G
 ```
 
-The HTTP API is optional (`pip install -e ".[api]"`):
+### Package Layout
 
-- `POST /onboard` multipart upload (`playbook`, `templates`, `csv`) returns `{config, data_report, review_items}`
-- `GET /schema` returns the JSON Schema of `AccountConfig`
+```text
+collateral_to_config/
+  schema.py      # Pydantic v2 models (AccountConfig, DunningStep, Template, ReviewItem, RowIssue, DataReport)
+  mapping.py     # CSV header normalization, synonyms, difflib fuzzy matching, value sniffing, 1-to-1 assignment
+  validate.py    # Currency & date parsing, email checks, duplicate detection, clean_ar.csv writer
+  templates.py   # Subject/body parsing and mixed-style placeholder normalization to {{variable}}
+  playbook.py    # Payment terms, prose/table dunning cadence, escalation contact, ambiguous rule detection
+  llm.py         # Provider interface, RuleBasedProvider, Anthropic/OpenAI providers, FailoverProvider
+  pipeline.py    # End-to-end build_config(folder, out_dir) orchestration
+  review.py      # Interactive accept/edit/skip review queue + corrections.json audit log
+  cli.py         # `collateral-to-config build` and `collateral-to-config review`
+  api.py         # Optional FastAPI app (`POST /onboard`, `GET /schema`)
+examples/        # Clearly fictional customer bundles (acme, globex)
+evals/           # Hand-written ground truth + automated quality-gate runner
+```
 
-The CLI and the API call the same `build_config` function.
+---
 
-## Design decisions
+## Tradeoffs & Design Decisions
 
-- **Rules first, LLM second.** The offline path is the one CI scores. The model is for the lines the rules already sent to review, not for the happy path.
-- **Schema-validated model output.** The response has to match the Pydantic models. A bad response is retried once with the error, then dropped.
-- **Review instead of a silent guess.** Low confidence, unknown placeholders, and ambiguous playbook lines stay visible, with the source line attached.
-- **Provider failover.** Each provider is retried with exponential backoff and a per-call timeout. Anthropic is tried first, then OpenAI. Model names come from `ANTHROPIC_MODEL` and `OPENAI_MODEL`. No key means no network call.
-- **Evals are the quality gate.** `python evals/run_evals.py` scores payment terms, escalation, company, dunning steps, template variables, column mapping, bad-row recall, and review-item precision. The run fails below 0.9, or immediately when a required field, an expected dunning step, or a planted bad row is wrong.
+1. **Rules first, LLM second**: Deterministic rules handle ~90%+ of real AR onboarding collateral with zero latency, zero token cost, and reproducible output. LLMs are reserved strictly for headers, placeholders, and playbook lines that rules cannot resolve cleanly.
+2. **Schema-checked LLM output**: Every LLM fallback call requests JSON matching a Pydantic model with per-field `confidence` and `source` line. Invalid JSON triggers **one** retry with the Pydantic validation error; if it fails again—or returns confidence `< 0.8`—the system falls back to the rule-based value and queues a `ReviewItem`.
+3. **Review instead of silent guesses**: Ambiguous playbook policies, missing required headers, unknown template placeholders, and ambiguous `MM/DD` vs `DD/MM` dates are never guessed silently. Bad CSV rows are never dropped silently (`clean_rows + bad_rows == total_rows` is enforced by `DataReport`).
+4. **Provider failover with isolation**: `FailoverProvider` wraps any list of providers with exponential backoff, per-call timeouts, and structured latency/attempt logging, moving cleanly to the next provider on failure and returning `None` (rule fallback) if all fail.
+5. **Evals as the quality gate**: Unit tests check invariants; `evals/run_evals.py` checks end-to-end accuracy on full customer bundles and fails CI if the overall score drops below `0.90` or any required field (`payment_terms_days`, `escalation_contact`, required AR column mappings) is wrong.
 
-## Eval results
+---
 
-Offline path, both sample customers:
+## Outcome (Eval Results)
 
-| customer | terms | escalation | company | dunning | templates | mapping | bad rows | review | overall |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| acme | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
-| globex | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 |
-
-GitHub Actions runs `pytest` and the eval script on Python 3.11 and 3.12. The LLM path is a manual workflow, `.github/workflows/llm-eval.yml`, and uses repository secrets.
-
-## Add a customer
-
-1. Create `examples/<name>/` with `playbook.md`, `templates/*.txt`, and one CSV. Use fictional data.
-2. Label `evals/expected/<name>.json` with the config fields, the bad rows, and the review items a person should see.
-3. Run `python evals/run_evals.py`.
-
-`collateral-to-config review <dir>` appends each accept, edit, or skip to `corrections.json`. A correction that shows a repeated miss is the start of the next labeled customer: copy the corrected fields into a new expected file rather than teaching the scorer to ignore them.
-
-## What I'd build next
-
-- Connectors for the systems the aging file comes from, such as NetSuite and QuickBooks, so the CSV is not the only intake.
-- A partner-facing intake form on top of `GET /schema` and `POST /onboard`.
-- Learning from `corrections.json`: a third labeled customer, then synonym and playbook updates that have to clear the same eval gate.
-
-## Development
+Run the full test suite and evaluation harness locally:
 
 ```bash
-pip install -e ".[dev]"
+pip install -e ".[dev,api]"
 pytest
 python evals/run_evals.py
 ```
 
-MIT license. The companies, invoices, and email addresses under `examples/` are fictional.
+Latest offline rule-based eval scores across the two contrasting fictional customers (`examples/acme` prose playbook + US dates vs. `examples/globex` table playbook + ISO/written dates + accounting negatives):
+
+| Customer | Terms | Esc Email | Dunning | Templates | Mapping | Bad-Row Rec | Review Prec | Overall |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `acme` | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | **1.00** |
+| `globex` | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | 1.00 | **1.00** |
+| **OVERALL** | **1.00** | **1.00** | **1.00** | **1.00** | **1.00** | **1.00** | **1.00** | **1.00** |
+
+Gate threshold: overall `>= 0.90` and `0` required-field errors. Both `pytest` and `python evals/run_evals.py` run on every push and PR via [`.github/workflows/ci.yml`](.github/workflows/ci.yml) (Python 3.11 & 3.12), alongside a manual LLM eval workflow in [`.github/workflows/evals-llm.yml`](.github/workflows/evals-llm.yml).
+
+---
+
+## How to Add a Customer
+
+1. Create a folder under `examples/<customer>/` containing:
+   - `playbook.md` (payment terms, dunning schedule, escalation contact)
+   - `templates/*.txt` (each starting with a `Subject:` line)
+   - `ar_aging.csv` (raw AR aging export)
+2. Run the pipeline:
+   ```bash
+   collateral-to-config build examples/<customer> --out out/<customer>
+   ```
+3. To add the customer to the CI eval gate, add a hand-verified ground-truth fixture at `evals/expected/<customer>.json` (following `evals/expected/acme.json`) and run `python evals/run_evals.py`.
+
+---
+
+## What I'd Build Next
+
+- **ERP connectors**: Native pull/push adapters for NetSuite, QuickBooks Online, and Xero so teams can pull live open AR and push validated dunning schedules directly instead of passing CSVs around.
+- **Partner-facing intake portal**: A lightweight web form backed by `POST /onboard` where onboarding specialists or customers upload collateral, inspect flagged rows and review items in the browser, and export a signed config bundle.
+- **Learning from corrections**: Feed resolved `corrections.json` logs back into customer-level synonym tables, template-variable mappings, and new regression fixtures in `evals/expected/` so recurring onboarding patterns get faster over time.

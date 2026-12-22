@@ -1,0 +1,48 @@
+name: LLM Evals (Manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      provider_order:
+        description: "Comma-separated provider failover order (e.g. anthropic,openai)"
+        required: false
+        default: "anthropic,openai"
+
+jobs:
+  eval-llm:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install package with dev and llm extras
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,llm]"
+
+      - name: Verify at least one LLM secret is configured
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ] && [ -z "$OPENAI_API_KEY" ]; then
+            echo "No ANTHROPIC_API_KEY or OPENAI_API_KEY secret configured." >&2
+            exit 1
+          fi
+
+      - name: Run tests
+        run: pytest -v
+
+      - name: Run evals with configured LLM provider failover
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          LLM_PROVIDER_ORDER: ${{ inputs.provider_order }}
+        run: python evals/run_evals.py

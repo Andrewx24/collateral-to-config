@@ -1,0 +1,11 @@
+Subject: Friendly reminder: Invoice {{ InvoiceNo }} is due on {{ due_date }}
+
+Hi {{ customer_name }},
+
+This is a quick reminder that invoice {{ InvoiceNo }} for {{ Balance }} is coming due on {{ due_date }}.
+
+You can pay online anytime here: {{ payment_link }}
+
+Thanks,
+{{ sender_name }}
+Acme Industrial Supply

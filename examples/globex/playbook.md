@@ -1,18 +1,18 @@
-# Globex Robotics collections playbook
+# Globex Freight & Supply - AR Onboarding Playbook
 
-Company: Globex Robotics
+All customer invoices are due in 45 days (net 45 days).
 
-Terms are net 45 days from the invoice date.
+Escalation contact: collections-lead@globex-freight.example
 
-Escalation contact: ar-lead@globex.example
+## Collections Schedule
 
-## Schedule
+| Timing | Channel | Template | Notes |
+| --- | --- | --- | --- |
+| Day -5 | Email | upcoming_due | Courtesy reminder prior to due date |
+| Day +1 | Email | past_due_1 | First overdue notification |
+| Day +14 | Call | - | Account specialist outreach call |
+| Day +30 | Email | demand_letter | Formal demand for open balance |
+| Day +60 | Escalation | - | Escalate account to collections lead |
 
-| When | What | Template |
-| --- | --- | --- |
-| Day -5 | email a reminder | reminder |
-| Day +7 | email | past_due |
-| Day +14 | call the account | |
-| Day +30 | escalation to finance | |
-
-Sometimes offer a payment plan if the customer seems frustrated; use your discretion.
+## Special Handling
+- Pause outreach if a customer seems likely to pay soon or mentions a billing dispute, and use judgment on when to resume.

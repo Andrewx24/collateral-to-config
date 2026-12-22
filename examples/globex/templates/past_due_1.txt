@@ -1,0 +1,11 @@
+Subject: Past Due Invoice [Invoice Number] - [Balance Due]
+
+Hello [Company Name],
+
+Invoice [Invoice Number] for [Balance Due] passed its due date of [Due Date] and is now [Days Past Due] days overdue.
+
+Please complete payment via [Payment URL].
+
+Regards,
+[Signature Name]
+Globex Billing Team
