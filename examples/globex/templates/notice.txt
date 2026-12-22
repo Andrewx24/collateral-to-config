@@ -1,3 +1,0 @@
-Subject: [Invoice No] due [Due Date]
-
-Please review invoice [Invoice No], due [Due Date].

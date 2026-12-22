@@ -1,50 +1,105 @@
 {
-  "company": "Acme Industrial Supply",
-  "payment_terms_days": 30,
-  "escalation_contact": "escalate@acme.example",
-  "dunning_steps": [
-    {"day_offset": -3, "channel": "email", "template_id": "reminder"},
-    {"day_offset": 0, "channel": "email", "template_id": "due_notice"},
-    {"day_offset": 7, "channel": "email", "template_id": "past_due"},
-    {"day_offset": 14, "channel": "call", "template_id": null},
-    {"day_offset": 30, "channel": "escalation", "template_id": null}
-  ],
-  "templates": {
-    "due_notice": ["customer_name", "invoice_number", "payment_link"],
-    "past_due": ["amount_due", "days_past_due", "invoice_number"],
-    "reminder": ["amount_due", "customer_name", "due_date"]
+  "customer": "acme",
+  "folder": "examples/acme",
+  "expected_config": {
+    "company": "Acme Industrial Supply",
+    "payment_terms_days": 30,
+    "escalation_contact": "ar-escalations@acme-industrial.example",
+    "dunning_steps": [
+      {
+        "day_offset": -3,
+        "channel": "email",
+        "template_id": "gentle_reminder"
+      },
+      {
+        "day_offset": 7,
+        "channel": "email",
+        "template_id": "first_overdue"
+      },
+      {
+        "day_offset": 21,
+        "channel": "call",
+        "template_id": null
+      },
+      {
+        "day_offset": 30,
+        "channel": "email",
+        "template_id": "final_notice"
+      },
+      {
+        "day_offset": 45,
+        "channel": "escalation",
+        "template_id": null
+      }
+    ],
+    "templates": {
+      "gentle_reminder": [
+        "invoice_number",
+        "due_date",
+        "customer_name",
+        "amount_due",
+        "payment_link",
+        "sender_name"
+      ],
+      "first_overdue": [
+        "invoice_number",
+        "days_past_due",
+        "customer_name",
+        "amount_due",
+        "due_date",
+        "payment_link",
+        "sender_name"
+      ],
+      "final_notice": [
+        "invoice_number",
+        "amount_due",
+        "customer_name",
+        "due_date",
+        "days_past_due",
+        "payment_link",
+        "sender_name"
+      ]
+    },
+    "ar_field_mapping": {
+      "invoice_number": "Inv #",
+      "customer_name": "Cust Name",
+      "customer_email": "Billing Email",
+      "invoice_date": "Inv Date",
+      "due_date": "Payment Due",
+      "amount_due": "Bal Due"
+    }
   },
-  "ar_field_mapping": {
-    "invoice_number": "Inv #",
-    "customer_name": "Cust Name",
-    "customer_email": "Email",
-    "invoice_date": "Inv Date",
-    "due_date": "Due",
-    "amount_due": "Bal Due"
-  },
-  "bad_rows": [
-    {"row": 5, "problem": "blank_invoice"},
-    {"row": 10, "problem": "negative_amount"},
-    {"row": 15, "problem": "unparseable_date"},
-    {"row": 20, "problem": "duplicate_invoice"},
-    {"row": 22, "problem": "bad_email"},
-    {"row": 24, "problem": "ambiguous_date"}
-  ],
-  "review_items": [
+  "expected_bad_rows": [
     {
-      "field": "playbook.unparsed",
-      "source": "playbook.md:19",
-      "proposed_value": "Also email a courtesy note ten days prior to the due date using courtesy."
+      "row_number": 4,
+      "issue_type": "missing_required",
+      "column": "invoice_number"
     },
     {
-      "field": "playbook.ambiguous",
-      "source": "playbook.md:21",
-      "proposed_value": "Please use judgment on whether to waive fees for long-standing customers who ask nicely."
+      "row_number": 5,
+      "issue_type": "negative_amount",
+      "column": "amount_due"
     },
     {
-      "field": "template.past_due.placeholder",
-      "source": "templates/past_due.txt",
-      "proposed_value": "Loyalty Tier"
+      "row_number": 6,
+      "issue_type": "invalid_date",
+      "column": "due_date"
+    },
+    {
+      "row_number": 7,
+      "issue_type": "duplicate_invoice",
+      "column": "invoice_number"
+    },
+    {
+      "row_number": 8,
+      "issue_type": "invalid_email",
+      "column": "customer_email"
+    }
+  ],
+  "expected_review_items": [
+    {
+      "field": "playbook.policy",
+      "source_contains": "strategic enterprise accounts"
     }
   ]
 }

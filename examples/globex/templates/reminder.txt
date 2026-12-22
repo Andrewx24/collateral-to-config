@@ -1,3 +1,0 @@
-Subject: Upcoming invoice for {{ CustName }}
-
-{{ CustName }}, your balance of {{ Amount }} is coming due.

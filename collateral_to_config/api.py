@@ -1,63 +1,76 @@
-"""FastAPI intake. Optional extra: pip install -e '.[api]'.
+"""Optional FastAPI HTTP interface for collateral-to-config.
 
-POST /onboard accepts a playbook, one or more templates, and a CSV.
-GET /schema returns the JSON Schema of AccountConfig.
-The response config matches the CLI for the same files.
+Install optional dependencies with:
+    pip install "collateral-to-config[api]"
 """
+
+from __future__ import annotations
 
 import tempfile
 from pathlib import Path
-
-from collateral_to_config.pipeline import PipelineError, build_config
-from collateral_to_config.schema import AccountConfig
+from typing import Any
 
 try:
     from fastapi import FastAPI, File, HTTPException, UploadFile
-except ImportError:  # pragma: no cover - exercised only without the api extra
-    FastAPI = None
-    File = None
-    HTTPException = None
-    UploadFile = None
+except ImportError as exc:  # pragma: no cover - only triggered without [api] extra
+    raise ImportError(
+        "FastAPI is required to use collateral_to_config.api. "
+        "Install with: pip install 'collateral-to-config[api]'"
+    ) from exc
+
+from collateral_to_config.pipeline import build_config
+from collateral_to_config.schema import AccountConfig
 
 
-def create_app():
-    if FastAPI is None or UploadFile is None:
-        raise RuntimeError("Install the api extra: pip install -e '.[api]'")
-
-    app = FastAPI(title="collateral-to-config", version="0.1.0")
+def create_app() -> FastAPI:
+    """Create and configure the FastAPI application."""
+    app = FastAPI(
+        title="collateral-to-config",
+        version="0.1.0",
+        description="Convert messy AR onboarding collateral into validated account configs.",
+    )
 
     @app.get("/schema")
-    def schema() -> dict:
+    def get_schema() -> dict[str, Any]:
+        """Return the JSON Schema for AccountConfig."""
         return AccountConfig.model_json_schema()
 
     @app.post("/onboard")
     async def onboard(
-        playbook: UploadFile = File(...),
-        csv: UploadFile = File(...),
-        templates: list[UploadFile] = File(...),
-    ) -> dict:
-        with tempfile.TemporaryDirectory() as tmp:
+        playbook: UploadFile = File(..., description="Customer collections playbook.md"),
+        csv: UploadFile = File(..., description="Customer AR aging export (ar_aging.csv)"),
+        templates: list[UploadFile] = File(
+            default=[],
+            description="Collection email template .txt files",
+        ),
+    ) -> dict[str, Any]:
+        """Run the onboarding pipeline on uploaded collateral files."""
+        with tempfile.TemporaryDirectory(prefix="c2c_onboard_") as tmp:
             root = Path(tmp)
             (root / "playbook.md").write_bytes(await playbook.read())
-            csv_name = Path(csv.filename or "ar_aging.csv").name
-            if not csv_name.endswith(".csv"):
-                csv_name = "ar_aging.csv"
-            (root / csv_name).write_bytes(await csv.read())
-            template_dir = root / "templates"
-            template_dir.mkdir()
-            if not templates:
-                raise HTTPException(status_code=400, detail="at least one template is required")
-            for upload in templates:
-                name = Path(upload.filename or "template.txt").name
-                (template_dir / name).write_bytes(await upload.read())
+            (root / "ar_aging.csv").write_bytes(await csv.read())
+
+            templates_dir = root / "templates"
+            templates_dir.mkdir(parents=True, exist_ok=True)
+            for idx, upload in enumerate(templates):
+                raw_name = upload.filename or f"template_{idx + 1}.txt"
+                safe_name = Path(raw_name).name
+                if not safe_name.endswith(".txt"):
+                    safe_name = f"{safe_name}.txt"
+                (templates_dir / safe_name).write_bytes(await upload.read())
+
             try:
                 config, report = build_config(root)
-            except PipelineError as exc:
-                raise HTTPException(status_code=422, detail={"message": str(exc), "field": exc.field}) from exc
+            except Exception as exc:
+                raise HTTPException(status_code=400, detail=str(exc)) from exc
+
         return {
-            "config": config.model_dump(mode="json"),
-            "data_report": report.model_dump(mode="json"),
-            "review_items": [item.model_dump(mode="json") for item in config.review_items],
+            "config": config.model_dump(),
+            "data_report": report.model_dump(),
+            "review_items": [item.model_dump() for item in config.review_items],
         }
 
     return app
+
+
+app = create_app()

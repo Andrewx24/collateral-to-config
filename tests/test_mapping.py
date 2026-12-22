@@ -1,76 +1,107 @@
-from collateral_to_config.mapping import map_columns
+"""Unit tests for CSV header -> canonical AR field mapping."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from collateral_to_config.mapping import (
+    LOW_CONFIDENCE_THRESHOLD,
+    map_csv_file,
+    map_headers,
+    normalize_header,
+)
 from collateral_to_config.schema import REQUIRED_AR_FIELDS
-from collateral_to_config.validate import read_csv
-from tests.conftest import EXAMPLES
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
-def test_sample_csvs_map_every_canonical_field():
-    expected = {
-        "acme": {
-            "invoice_number": "Inv #",
-            "customer_name": "Cust Name",
-            "customer_email": "Email",
-            "invoice_date": "Inv Date",
-            "due_date": "Due",
-            "amount_due": "Bal Due",
-        },
-        "globex": {
-            "invoice_number": "Invoice No",
-            "customer_name": "Customer",
-            "customer_email": "Cust Email",
-            "invoice_date": "Bill Date",
-            "due_date": "Due Date",
-            "amount_due": "Open Amount",
-        },
+def test_normalize_header_expands_abbreviations_and_camel_case() -> None:
+    assert normalize_header("Inv #") == "invoice number"
+    assert normalize_header("CustName") == "customer name"
+    assert normalize_header("Bal_Due") == "balance due"
+    assert normalize_header("AmtDue") == "amount due"
+
+
+def test_map_acme_csv_correctly() -> None:
+    result = map_csv_file(REPO_ROOT / "examples" / "acme" / "ar_aging.csv")
+
+    assert result.mapping == {
+        "invoice_number": "Inv #",
+        "customer_name": "Cust Name",
+        "customer_email": "Billing Email",
+        "invoice_date": "Inv Date",
+        "due_date": "Payment Due",
+        "amount_due": "Bal Due",
     }
-    for name, columns in expected.items():
-        headers, rows = read_csv(EXAMPLES / name / "ar_aging.csv")
-        result = map_columns(headers, rows)
-        assert result.mapping == columns
-        assert result.review_items == []
-        assert len(set(result.mapping.values())) == len(result.mapping)
+    assert result.unmapped_headers == ["Status"]
+    assert result.review_items == []
+    assert all(score >= LOW_CONFIDENCE_THRESHOLD for score in result.confidences.values())
 
 
-def test_no_good_match_reviews_instead_of_crashing():
-    result = map_columns(["Foo", "Bar", "Baz", "Qux"], [{"Foo": "x", "Bar": "y", "Baz": "z", "Qux": "w"}])
-    assert result.mapping == {}
-    reviewed = {item.field for item in result.review_items}
-    for field in REQUIRED_AR_FIELDS:
-        assert f"ar_field_mapping.{field}" in reviewed
+def test_map_globex_csv_correctly() -> None:
+    result = map_csv_file(REPO_ROOT / "examples" / "globex" / "ar_aging.csv")
 
-
-def test_two_amount_headers_do_not_share_a_column():
-    headers = ["Balance", "Open Amount", "Inv", "Customer", "Email", "Inv Date", "Due"]
-    rows = [
-        {
-            "Balance": "$10.00",
-            "Open Amount": "$12.00",
-            "Inv": "INV-1",
-            "Customer": "Northwind Goods",
-            "Email": "ap@northwind.example",
-            "Inv Date": "2026-12-01",
-            "Due": "2026-12-31",
-        }
-    ]
-    result = map_columns(headers, rows)
-    assert list(result.mapping.values()).count("Balance") + list(result.mapping.values()).count("Open Amount") == 1
-    assert result.mapping["amount_due"] in {"Balance", "Open Amount"}
-
-
-def test_sniff_breaks_a_tie_toward_the_value_type():
-    headers = ["Ref", "Code"]
-    rows = [
-        {"Ref": "ap@northwind.example", "Code": "INV-1001"},
-        {"Ref": "billing@contoso.example", "Code": "INV-1002"},
-    ]
-    synonyms = {
-        "invoice_number": ("ref", "code"),
-        "customer_name": ("customer",),
-        "customer_email": ("ref",),
-        "invoice_date": ("invoice date",),
-        "due_date": ("due",),
-        "amount_due": ("amount",),
+    assert result.mapping == {
+        "invoice_number": "Invoice Ref",
+        "customer_name": "Account",
+        "customer_email": "AP Contact",
+        "invoice_date": "Issued On",
+        "due_date": "Maturity Date",
+        "amount_due": "Open Balance",
     }
-    result = map_columns(headers, rows, synonyms=synonyms)
-    assert result.mapping["customer_email"] == "Ref"
-    assert result.mapping["invoice_number"] == "Code"
+    assert result.unmapped_headers == ["Region"]
+    assert result.review_items == []
+    assert all(score >= LOW_CONFIDENCE_THRESHOLD for score in result.confidences.values())
+
+
+def test_unmatched_headers_produce_review_items_without_crashing() -> None:
+    result = map_headers(
+        headers=["Col_A", "Col_B", "Col_C", "Notes"],
+        sample_rows=[
+            {"Col_A": "foo", "Col_B": "bar", "Col_C": "baz", "Notes": "hello"},
+        ],
+    )
+
+    reviewed_fields = {item.field for item in result.review_items}
+    for req in REQUIRED_AR_FIELDS:
+        assert f"ar_field_mapping.{req}" in reviewed_fields
+
+
+def test_never_maps_two_fields_to_one_column() -> None:
+    result = map_headers(
+        headers=["Date", "Amount"],
+        sample_rows=[
+            {"Date": "2025-01-15", "Amount": "$100.00"},
+            {"Date": "2025-02-15", "Amount": "$250.00"},
+        ],
+    )
+    mapped_columns = list(result.mapping.values())
+    assert len(mapped_columns) == len(set(mapped_columns))
+
+
+def test_value_sniffing_breaks_ties_and_flags_low_confidence() -> None:
+    result = map_headers(
+        headers=["RefX", "Who", "ReachOut", "WhenDue", "Owed"],
+        sample_rows=[
+            {
+                "RefX": "INV-01",
+                "Who": "Northwind Corp",
+                "ReachOut": "ap@northwind.example",
+                "WhenDue": "2025-03-01",
+                "Owed": "$500.00",
+            },
+            {
+                "RefX": "INV-02",
+                "Who": "Southwind LLC",
+                "ReachOut": "billing@southwind.example",
+                "WhenDue": "2025-03-15",
+                "Owed": "$950.00",
+            },
+        ],
+    )
+    # Sniffing discovers email and money columns even with obscure header names,
+    # while keeping confidence < 0.75 so they are flagged for human confirmation.
+    assert result.mapping.get("customer_email") == "ReachOut"
+    assert result.mapping.get("amount_due") == "Owed"
+    assert any(item.field == "ar_field_mapping.customer_email" for item in result.review_items)
+    assert any(item.field == "ar_field_mapping.amount_due" for item in result.review_items)

@@ -1,21 +1,17 @@
-# Acme Industrial Supply collections playbook
+# Acme Industrial Supply — Collections Playbook
 
-Company: Acme Industrial Supply
+## Payment Terms
+Standard payment terms are Net 30 from the invoice date.
 
-Payment terms: Net 30.
+## Dunning Cadence
+- 3 days before due date: send a courtesy email using the `gentle_reminder` template.
+- 7 days past due: send the `first_overdue` email reminding the customer of the open balance.
+- 21 days past due: place a collections call to the customer's accounts payable contact.
+- 30 days past due: send the `final_notice` email warning of potential service hold.
+- 45 days past due: escalate the account to billing management.
 
-Escalation: route anything unpaid past a month to the collections lead at escalate@acme.example.
+## Escalation
+All escalations should be routed to ar-escalations@acme-industrial.example.
 
-## Cadence
-
-- 3 days before due, send a reminder using reminder
-- On the due date, send the notice using due_notice
-- 7 days past due, send a past due email using past_due
-- 14 days past due, call the customer
-- 30 days past due, escalate to the escalation contact
-
-## Notes
-
-Also email a courtesy note ten days prior to the due date using courtesy.
-
-Please use judgment on whether to waive fees for long-standing customers who ask nicely.
+## Exceptions
+- For strategic enterprise accounts, hold off on reminders for a while and check with sales before escalating.

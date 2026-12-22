@@ -1,0 +1,11 @@
+Subject: Action needed: Invoice [Invoice #] is [Days Overdue] days past due
+
+Hello [Customer Name],
+
+Our records show that invoice [Invoice #] in the amount of [Amount Due] was due on [Due Date] and is now [Days Overdue] days past due.
+
+Please submit payment using your portal link: [Pay Link]
+
+Best regards,
+[Sender]
+Accounts Receivable

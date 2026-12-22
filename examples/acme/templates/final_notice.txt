@@ -1,0 +1,11 @@
+Subject: Final notice for Invoice {InvNum} ({TotalDue})
+
+Dear {CustomerName},
+
+Invoice {InvNum} for {TotalDue} (originally due {DueDate}) is now {DaysPastDue} days overdue. Please arrange immediate payment to avoid a hold on shipments.
+
+Pay online: {PayURL}
+
+Regards,
+{AgentName}
+Acme Industrial Supply

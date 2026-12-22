@@ -1,0 +1,11 @@
+Subject: Urgent: Overdue Balance {{ Amount }} on {{ Inv # }}
+
+Dear {{ Client }},
+
+Your invoice {{ Inv # }} totaling {{ Amount }} is now {{ Overdue Days }} days past due. Immediate settlement is required.
+
+Use this portal to remit payment: {{ Portal Link }}
+
+Sincerely,
+{{ From Name }}
+Globex Freight & Supply
